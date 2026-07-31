@@ -60,8 +60,8 @@ Every language family MUST provide equivalent definitions for this baseline set:
 
 Applications MAY add domain problems. Every emitted problem MUST appear in the
 [problem catalog](problem-catalog.md). The only temporary exception is an emitted
-problem awaiting its deliberate catalog entry: it MUST surface as an uncatalogued
-5xx, never masquerade as a catalogued recoverable type, and MUST enter the
+problem awaiting its deliberate catalog entry: it SHOULD surface as an
+uncatalogued 5xx, never masquerade as a catalogued recoverable type, and MUST enter the
 fail-loud catalog-update loop. Clients MUST treat that response as an unknown,
 non-recoverable failure: use their generic fatal handling and MUST NOT apply a
 catalogued recovery action or silently suppress it.

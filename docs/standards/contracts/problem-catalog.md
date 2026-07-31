@@ -35,8 +35,8 @@ copy and MUST NOT call Primordial, including during an error storm.
 
 ## Uncatalogued loop
 
-An uncatalogued problem is a temporary fail-loud exception to the catalog
-requirement. It MUST surface as a 5xx rather than masquerading as an existing
+An uncatalogued problem SHOULD surface as a 5xx as a temporary fail-loud
+exception to the catalog requirement, rather than masquerading as an existing
 recoverable type. Clients MUST treat it as an unknown, non-recoverable failure:
 they use generic fatal handling and MUST NOT apply a catalogued recovery action or
 silently suppress it. Every occurrence enters this loop:
