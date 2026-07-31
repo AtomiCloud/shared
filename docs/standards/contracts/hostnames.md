@@ -31,18 +31,19 @@ directory.
 collide stores that base petname unchanged.
 
 If and only if a live allocation already owns the same base petname for a
-different digest, mint appends `-` and a base32hex prefix of the digest. The
-prefix begins at the first three digest characters and MUST be extended one
-character at a time until the resulting name is unique among live allocations.
-Mint MUST NOT settle on a three-character suffix that two live allocations would
-share, and MUST NOT choose between allocations that would carry the same name.
+different digest, mint appends `-` and exactly the first three base32hex digest
+characters. The suffix is always those three content-derived characters: mint MUST
+NOT lengthen, shorten, or otherwise vary it, and MUST NOT substitute a counter,
+retry order, or operator-chosen value.
 
-The appended prefix MUST remain a proper prefix of the digest, and the complete
-label MUST remain a valid DNS label of at most 63 octets. If uniqueness is not
-reached before either bound, mint MUST refuse the allocation and MUST NOT create
-DNS records, certificates, redirect URIs, or discovery entries for it. Once
-minted, the stored name never changes. The full digest MUST NOT appear in
-hostnames, tenant API DNS, certificate SANs, or fork-readable names.
+If that suffixed name is itself already held by a live allocation with a different
+digest, mint MUST refuse loudly and MUST NOT create DNS records, certificates,
+redirect URIs, or discovery entries for the allocation. Mint MUST NOT resolve such
+an ambiguity by choosing between the two allocations. Once minted, the stored name
+never changes, even after the collision partner closes. The full digest MUST NOT
+appear in hostnames, tenant API DNS, certificate SANs, or fork-readable names;
+full-digest comparison remains the identity check and the suffix is name
+disambiguation only.
 
 ## Virtual landscapes
 
