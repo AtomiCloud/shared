@@ -59,8 +59,12 @@ Every language family MUST provide equivalent definitions for this baseline set:
 - `invalid_json`
 
 Applications MAY add domain problems. Every emitted problem MUST appear in the
-[problem catalog](problem-catalog.md); uncatalogued behavior follows that page's
-fail-loud update loop.
+[problem catalog](problem-catalog.md). The only temporary exception is an emitted
+problem awaiting its deliberate catalog entry: it MUST surface as an uncatalogued
+5xx, never masquerade as a catalogued recoverable type, and MUST enter the
+fail-loud catalog-update loop. Clients MUST treat that response as an unknown,
+non-recoverable failure: use their generic fatal handling and MUST NOT apply a
+catalogued recovery action or silently suppress it.
 
 ## Schema export
 
@@ -97,9 +101,9 @@ with the same `(version, id)` but different payload schemas.
 
 Expected domain failures SHOULD convert to a catalogued problem at the closest
 boundary that knows their public meaning. Unexpected failures MUST remain
-uncatalogued 5xx responses until a deliberate definition is added; silently
-mapping every exception to a recoverable generic problem defeats the catalog's
-classification guarantee.
+uncatalogued 5xx responses until the catalog-update loop adds a deliberate
+definition; silently mapping every exception to a recoverable generic problem
+defeats the catalog's classification guarantee.
 
 ## Migration notes
 

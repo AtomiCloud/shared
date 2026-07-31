@@ -58,6 +58,14 @@ The signal keys are exactly `logs`, `metrics`, and `traces`. Exporter selection 
 expressed only by per-exporter `enabled` booleans; enum selectors such as `use` or
 `exporterType` are forbidden. More than one exporter MAY be enabled deliberately.
 
+When a signal is `enabled: true` but every one of its exporters is disabled, that
+is a valid intentional **no-export** configuration. TypeScript/Bun, C#/.NET, and
+Go MUST register no exporter, processor, or metrics reader for that signal and
+MUST NOT fall back to an SDK default, console, or OTLP exporter. They MUST accept
+the configuration rather than reject startup; instrumentation for the signal has
+no configured export destination. This rule makes the canonical default block
+identical across the three SDKs rather than inheriting divergent SDK defaults.
+
 OTLP uses HTTP/protobuf on port `4318` fleet-wide. An endpoint without an explicit
 port is invalid. Console exporters are disabled by default; a local landscape
 overlay MAY enable them.

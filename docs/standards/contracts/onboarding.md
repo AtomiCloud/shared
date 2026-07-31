@@ -75,7 +75,7 @@ For each backend:
    absent; otherwise enter `ready`.
 3. If any registration claim is absent, use the designated onboarding-resource
    token for exactly one GET `/User/Me`.
-4. A GET `200` means the row exists. A GET `404` causes `POST /User` with the
+4. A GET `200` means an active row exists. A GET `404` causes `POST /User` with the
    normal bearer header and body
    `{ "idToken": <raw ID token>, "accessToken": <raw onboarding-resource token> }`.
    Any POST `2xx` or `409` is create-or-ok. Other statuses and transport failures
@@ -87,8 +87,25 @@ For each backend:
    `404`, enter `error`. Do not run `/User/Me` or create again; a stale claim is an
    ordinary authorization/data error.
 
-OnboardSync MUST write the local user row and `<platform>_<service> = "true"`
-claim in one transaction. A claim-write failure rolls back the row.
+OnboardSync MUST NOT claim a distributed transaction with Logto. Its local database
+transaction creates or reuses a provisional, non-visible user row and persists one
+durable registration-claim outbox/saga record for the exact `(user, claim key,
+"true")` intent. That local transaction commits before any Logto Management API
+call; only a confirmed claim write may activate the provisional row.
+
+After commit, a dispatcher attempts the Management API write. On confirmed success,
+one local transaction marks the outbox record complete and activates the row. A
+transient failure, timeout, or unknown remote outcome MUST retain the provisional,
+non-visible row and retryable durable record, with attempt state sufficient for
+reconciliation; it MUST NOT claim that the remote write was atomic. A confirmed
+terminal claim-write failure MUST compensate by deleting the provisional row
+locally. Retriers and a reconciler re-read or reapply the same desired claim until
+it is confirmed or terminally compensated. Repeated `POST /User`, dispatcher
+delivery, and reconciliation MUST converge on that one pending intent: they use the
+same idempotency key and set the exact string value `"true"`, never toggle a claim
+or create a second logical registration. Until confirmation and token refresh show
+the claim, the client remains unregistered and follows this state machine's
+retry/error behavior.
 
 ## Registered-fleet Logto resources
 

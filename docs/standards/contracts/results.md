@@ -39,13 +39,24 @@ a goal. Go MUST NOT add a monad merely to resemble the other families.
 
 `Result` is an in-process control-flow type, not an HTTP envelope. HTTP success
 uses the endpoint's declared response schema; HTTP failure uses RFC 9457. A
-`ResultSerial`-class transport is permitted only where a non-HTTP protocol
-explicitly declares it, and its versioned schema MUST preserve the same one-value
-or one-error exclusivity.
+`ResultSerial` transport is permitted only where a non-HTTP protocol explicitly
+declares a versioned `ResultSerial` schema. Its JSON value is exactly one of:
 
-A decoder MUST refuse values that carry both success and error, or neither, unless
-the declared success type is an explicit unit. Stack traces and implementation
-exception names MUST NOT cross the wire.
+```json
+{ "success": <T> }
+```
+
+```json
+{ "error": <E> }
+```
+
+For `Result<Unit, E>`, the only success representation is `{ "success": null }`:
+`null` is the explicit Unit payload. A decoder MUST require a JSON object with
+exactly one member named `success` or `error`, then validate that member's value
+against the declared `T` or `E` schema. It MUST reject objects containing both
+members, neither member (including `{}`), an unknown member, or a Unit success
+payload other than `null`. Stack traces and implementation exception names MUST
+NOT cross the wire.
 
 ## Migration
 
