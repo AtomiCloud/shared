@@ -83,9 +83,19 @@ landscape.
 
 ## Trust and cache rules
 
-- Every URL supplied by A, B, or C MUST match the client's baked
-  `*.cluster.atomi.cloud` suffix allowlist or an explicitly baked rescue root.
-  One invalid URL makes the whole document untrusted.
+- Every URL supplied by A, B, or C MUST parse as an absolute URL with a scheme of
+  exactly `https` and MUST NOT carry userinfo. A URL that fails to parse, or that
+  carries any other scheme, is invalid.
+- The client then validates the PARSED hostname — never the raw URL text —
+  against its baked cluster root and any explicitly baked rescue roots. Lowercase
+  both sides, drop a single trailing `.`, split each into DNS labels, and accept
+  only when the candidate equals a baked root or ends with that root's complete
+  label sequence compared label by label. Raw string suffix, `endsWith`,
+  `contains`, and substring checks are forbidden: they accept
+  `evil-cluster.atomi.cloud` and `cluster.atomi.cloud.evil.example`.
+- Rejection is whole-document. One invalid URL makes the entire document
+  untrusted, and the client keeps its last-known-good copy rather than adopting
+  the valid remainder.
 - The OIDC issuer is always baked into the application artifact and MUST NOT come
   from a discovery document.
 - Publishers set `Cache-Control: max-age=60` and the version ETag. A client MUST

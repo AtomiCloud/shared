@@ -27,11 +27,22 @@ directory.
 ```
 
 `previewPetname` is the stored deterministic, versioned-word-list
-`NOUN-VERB-NOUN` value minted from the full manifest digest. If and only if a live
-allocation already owns the same base petname for a different digest, append `-`
-and the first three base32hex digest characters. The stored name never changes.
-The full digest MUST NOT appear in hostnames, tenant API DNS, certificate SANs, or
-fork-readable names.
+`NOUN-VERB-NOUN` value minted from the full manifest digest. A mint that does not
+collide stores that base petname unchanged.
+
+If and only if a live allocation already owns the same base petname for a
+different digest, mint appends `-` and a base32hex prefix of the digest. The
+prefix begins at the first three digest characters and MUST be extended one
+character at a time until the resulting name is unique among live allocations.
+Mint MUST NOT settle on a three-character suffix that two live allocations would
+share, and MUST NOT choose between allocations that would carry the same name.
+
+The appended prefix MUST remain a proper prefix of the digest, and the complete
+label MUST remain a valid DNS label of at most 63 octets. If uniqueness is not
+reached before either bound, mint MUST refuse the allocation and MUST NOT create
+DNS records, certificates, redirect URIs, or discovery entries for it. Once
+minted, the stored name never changes. The full digest MUST NOT appear in
+hostnames, tenant API DNS, certificate SANs, or fork-readable names.
 
 ## Virtual landscapes
 

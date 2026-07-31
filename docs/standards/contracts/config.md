@@ -19,8 +19,11 @@ traffic when that tree is invalid.
 | D: runtime   | Deployment bindings and runtime secrets      | Environment override            |
 
 Merge order is `base → landscape → build → runtime`; the last defined value wins.
-Layer C is available to every application type, although backend use SHOULD be
-rare. A value that is not explicitly build-freezable MUST NOT enter Layer C.
+These four layers are the whole of the merged configuration tree, and that tree is
+the persisted configuration: Layer C values are frozen into the artifact by
+construction. Layer C is available to every application type, although backend use
+SHOULD be rare. A value that is not explicitly build-freezable MUST NOT enter
+Layer C, and a secret is never build-freezable.
 
 `config/dev.yaml` is the one local-development control file. Tasks and scripts
 MUST read it through a YAML-aware tool and MUST NOT maintain a second local state
@@ -52,6 +55,16 @@ ATOMI_ERROR-PORTAL__HOST
 
 The environment name remains case-sensitive at the operating-system boundary;
 normalization begins only after a matching configured prefix has been removed.
+
+Targeting the same member is not the same as setting it twice. When two or more
+prefixed environment names present in one process environment normalize to the
+same canonical path, the loader MUST reject the collision while parsing and
+composing the environment layer, and MUST fail startup with an error naming every
+colliding source name in sorted order. Resolution by enumeration order, insertion
+order, or last-writer-wins is forbidden, so the outcome MUST NOT depend on how the
+host enumerates the environment. Names that collide are rejected whether their
+values differ or are identical, which keeps the result reproducible without
+comparing secret values.
 
 ## Schema ownership
 
@@ -94,17 +107,28 @@ Runtime secrets are ordinary typed configuration keys left blank in base YAML an
 injected through Layer D by the normal Infisical-to-environment path. They MUST NOT
 use a second secret-only loader.
 
-Build-time secrets are a distinct class. CI MAY inject one into Layer C for a
-build operation, but the build MUST consume it without serializing it into the
-artifact, generated configuration, source map, cache key, or browser bundle.
-Runtime-secret unification does not apply to this class.
+Build-time secrets are a distinct class and are not a configuration layer. A
+build-operation-only secret MUST NOT enter Layer C, or any other part of the
+merged configuration tree, because that tree is persisted into the artifact.
+CI supplies such a value directly to the build step as a process-scoped input that
+the config library never reads, merges, validates, or serializes. It is outside
+the persisted tree rather than an exempted member of it, so final-tree startup
+validation still covers the whole of persisted configuration.
+
+The build step MUST consume the input at its use boundary only and MUST NOT write
+it into the artifact, generated configuration, source map, cache key, or browser
+bundle. Runtime-secret unification covers Layer D runtime secrets only and never
+applies to this class.
 
 The Faro source-map uploader is the reference shape:
 `alcohol/argon/.github/workflows/⚡reusable-upload.yaml` injects
 `ATOMI_CLIENT__FARO__BUILD__KEY` only in the upload job, and
 `alcohol/argon/next.config.ts` passes the value to the build-time Faro plugin as
-`apiKey`. Implementations MUST preserve that use-boundary behavior; a
-client-visible `faro.build.key` after the build is a leak.
+`apiKey`. Its prefixed, `__`-nested name is a naming convention only: the value is
+a build-operation input, so the config library MUST NOT bind it into the merged
+tree and no schema block declares it. Implementations MUST preserve that
+use-boundary behavior; a client-visible `faro.build.key` after the build is a
+leak.
 
 ## Frontend modes and landscape identity
 
