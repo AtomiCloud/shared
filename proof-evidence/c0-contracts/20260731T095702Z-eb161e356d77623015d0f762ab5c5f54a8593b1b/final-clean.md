@@ -1,3 +1,5 @@
+# Final clean pass — c0-contracts
+
 Review subject: `c0-contracts` at full tree revision
 `eb161e356d77623015d0f762ab5c5f54a8593b1b`.
 

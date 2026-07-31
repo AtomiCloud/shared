@@ -65,6 +65,22 @@ body contains:
 Every shown field is required; nullable provider fields use explicit `null`.
 Consumers MUST ignore unknown fields while `version == 1`.
 
+The three provider-supplied fields are always present. `null` means the provider
+supplied no such value; an omitted member MUST be rejected. Their non-null forms are
+closed:
+
+| Field               | Non-null schema                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `providerEventId`   | A non-empty JSON string carrying the provider's event id verbatim as UTF-8. It is opaque: a consumer MUST NOT parse, trim, or case-fold it. `""` MUST be rejected.                                                                                                                                                                                                                                  |
+| `providerTimestamp` | The canonical instant form defined in [the serialization contract](serialization.md): UTC RFC 3339, millisecond precision, truncated toward the past.                                                                                                                                                                                                                                               |
+| `providerSequence`  | A non-empty JSON string, never a JSON number, so a value beyond the safe-integer range stays exact. A numeric provider sequence MUST follow the decimal-string rules in [the serialization contract](serialization.md): base-10 digits, one optional leading `-`, no exponent, no leading `+`, and no insignificant leading zeroes. A non-numeric provider sequence stays a verbatim opaque string. |
+
+A consumer MUST NOT load `providerSequence` into a floating-point number, and MUST
+compare two sequences numerically only when both are decimal-string conformant;
+otherwise comparison is byte equality. Neither `providerTimestamp` nor
+`providerSequence` orders delivery — delivery is at-least-once and unordered, and both
+exist only so a consumer can reconstruct order where its own domain requires it.
+
 `eventId`, `dedupId`, tenant/route/provider fields, receive metadata, and provider
 payload remain stable across attempts to an obligation. `attempt` starts at 1 and
 increases monotonically for `(eventId, endpointId)`, including manual replays.
@@ -90,13 +106,49 @@ missing, malformed, or unknown parameters fail verification.
 `t` is an unsigned base-10 Unix timestamp in whole seconds.
 
 ```text
-v1 = hex-lower(HMAC-SHA256(ASCII(t) || 0x2e || exact-body-bytes, key))
+v1 = hex-lower(HMAC-SHA256(key = key, message = ASCII(t) || 0x2e || exact-body-bytes))
 ```
+
+The operands are named, never positional. `key` is only ever the HMAC key and is
+never part of the message; `message` is only ever that concatenation and is never the
+key. `0x2e` is one ASCII full-stop byte placed between the timestamp digits and the
+body bytes, and belongs to neither operand.
 
 `key` is the UTF-8 value of the per-platform internal webhook secret delivered by
 the normal Infisical/ExternalSecret path. A handler MUST verify the raw body before
 JSON parsing, compare in constant time against every currently live rotation key,
 and require `abs(nowSeconds - t) <= 300`. Failure returns `401`, never `421`.
+
+### Signature vector
+
+Every family implementation MUST reproduce this vector exactly:
+
+| Input                                            | Value                                                              |
+| ------------------------------------------------ | ------------------------------------------------------------------ |
+| `key`, UTF-8                                     | `atomi-webhook-test-key`                                           |
+| `t`                                              | `1767225600`, which is `2026-01-01T00:00:00Z`                      |
+| body bytes, UTF-8, 13 bytes, no trailing newline | `{"version":1}`                                                    |
+| message bytes, 24 bytes, hex                     | `313736373232353630302e7b2276657273696f6e223a317d`                 |
+| expected `v1`                                    | `bfbbbc378005815731f8d823f881ef8a14800613ea6217c1f0f90c13a83f4df4` |
+
+The resulting header is:
+
+```text
+X-Atomi-Webhook-Signature: t=1767225600, v1=bfbbbc378005815731f8d823f881ef8a14800613ea6217c1f0f90c13a83f4df4
+```
+
+Recompute it with:
+
+```sh
+printf '%s' '1767225600.{"version":1}' | openssl dgst -sha256 -hmac 'atomi-webhook-test-key' -r
+```
+
+The body is a deliberately abbreviated envelope: this vector pins the byte
+concatenation and the HMAC operands, not envelope completeness. An implementation
+that swaps the two operands, or omits the `0x2e` separator, yields a different digest
+and MUST fail the vector. A test MUST feed the fixed `t` above to the digest step
+directly, because `1767225600` is outside the `abs(nowSeconds - t) <= 300` freshness
+window that the same handler enforces separately.
 
 The signature is deliberately not an identity/M2M token. Every first attempt,
 retry, and replay receives a fresh timestamp and signature. Mercury verifies the
