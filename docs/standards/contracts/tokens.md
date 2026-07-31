@@ -17,35 +17,39 @@ the token family.
 
 ## Concurrent refresh
 
-One stored refresh token is legitimately presented more than once: tabs, isolates, or
-workers share a session, and a retry whose response was lost presents the same token
-again. Rotation MUST therefore be atomic, and this case MUST NOT be treated as theft.
+One stored refresh token is legitimately presented more than once at the same moment,
+because tabs, isolates, or workers share a session. Rotation MUST therefore be atomic,
+and concurrent presentations that are already in flight while the token is still
+`active` MUST NOT be treated as theft.
 
 A server MUST perform consume-and-mint as one atomic transition on the token family,
 so at most one caller moves a given refresh token from `active` to `rotated`, and at
 most one successor refresh token ever exists for it. Two successors for one
 predecessor is a family split and MUST NOT occur.
 
-Concurrent presentations of the same `active` token MUST be served by exactly one of
-these behaviors, and a deployment MUST document which it implements:
+Only presentations the server admitted while the predecessor was still `active` — that
+is, in flight before the atomic rotation commit — are eligible for this handling. They
+MUST be served by exactly one of these behaviors, and a deployment MUST document which
+it implements:
 
-| Behavior              | Required server behavior                                                                                                                     |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Serialization         | Presentations are serialized on the token identity. The first caller rotates; every waiting caller receives that same rotation result.       |
-| Idempotent coalescing | The rotation result is recorded against the presented token and replayed verbatim to any further presentation of it inside the reuse window. |
+| Behavior              | Required server behavior                                                                                                                      |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Serialization         | Eligible presentations are serialized on the token identity. The first caller rotates; every waiting caller receives that same result.        |
+| Idempotent coalescing | Eligible presentations are coalesced onto the winner's single rotation and receive its result verbatim, rather than each attempting rotation. |
 
-Either way, every caller MUST receive the identical access/refresh pair. Minting a
-second pair, or failing the later caller, is non-conformant.
+Either way, every eligible caller MUST receive the identical access/refresh pair.
+Minting a second pair, or failing an eligible caller, is non-conformant.
 
-The coalescing reuse window is measured from the completed rotation, MUST be bounded,
-and MUST NOT exceed 60 seconds. A serializing server has no window; its waiters are
-released when the winning rotation completes.
+Neither behavior may outlive the commit. There is no reuse window and no grace period:
+a server MUST NOT retain a rotation result for replay to a presentation that begins
+after the atomic rotation commit.
 
-Family invalidation is unchanged by either behavior:
+Family invalidation is therefore unchanged from the fleet-wide rule above:
 
-- Once the window has closed, or once a serializing server has released its waiters,
-  a further presentation of the rotated token is reuse and MUST invalidate the family.
-- A token already superseded by a later rotation is always reuse, whatever the window.
+- Any presentation of the rotated token that begins after the atomic rotation commit
+  is reuse and MUST invalidate the family, whatever the server did for the callers in
+  flight before it.
+- A token already superseded by a later rotation is always reuse.
 - An aborted or failed rotation MUST leave the predecessor `active` and MUST NOT
   invalidate the family, so a transient mint failure never strands a client without a
   usable token.
