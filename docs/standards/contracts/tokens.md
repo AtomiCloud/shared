@@ -40,9 +40,11 @@ it implements:
 Either way, every eligible caller MUST receive the identical access/refresh pair.
 Minting a second pair, or failing an eligible caller, is non-conformant.
 
-Neither behavior may outlive the commit. There is no reuse window and no grace period:
-a server MUST NOT retain a rotation result for replay to a presentation that begins
-after the atomic rotation commit.
+Eligibility closes at the atomic rotation commit. Delivery to an already-admitted
+caller MAY finish after it — a serialized waiter necessarily receives its result at or
+after the commit — but there is no reuse window and no grace period: a caller whose
+presentation begins after the commit MUST NOT join that rotation and MUST NOT receive
+its cached result.
 
 Family invalidation is therefore unchanged from the fleet-wide rule above:
 
